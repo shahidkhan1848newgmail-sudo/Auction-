@@ -17,9 +17,10 @@ img.ph{width:96px;height:96px;object-fit:cover;border-radius:10px;background:var
 <header><a href="#/">Sports Auction Arena</a><nav id="nav"></nav></header><main id="app"></main><div id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-const SUPABASE_URL=localStorage.getItem('saa_url')||'',SUPABASE_ANON_KEY=localStorage.getItem('saa_key')||''; // anon key only, never service_role
+const SUPABASE_URL=(()=>{try{return new URL(localStorage.getItem('saa_url')||'').origin}catch(e){return ''}})(),SUPABASE_ANON_KEY=localStorage.getItem('saa_key')||''; // anon key only, never service_role
 const CFG=SUPABASE_URL.startsWith('http')&&SUPABASE_ANON_KEY.length>20;
 const sb=CFG?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+function resetCfg(){localStorage.removeItem('saa_url');localStorage.removeItem('saa_key');location.reload()}
 function setup(){document.getElementById('app').innerHTML=`<div class="card"><h2>Connect your Supabase</h2><p class="mu">Paste the Project URL and the anon (publishable) key from Supabase, Project Settings, API. Do not paste the service_role key.</p><input id="u" placeholder="Project URL (https://xxxx.supabase.co)"><input id="k" placeholder="Anon / publishable key"><button id="sv">Save and open site</button></div>`;
  document.getElementById('sv').onclick=()=>{localStorage.setItem('saa_url',document.getElementById('u').value.trim());localStorage.setItem('saa_key',document.getElementById('k').value.trim());location.reload()}}
 const $=s=>document.querySelector(s),app=$('#app');
@@ -34,7 +35,7 @@ async function route(){if(chan){sb.removeChannel(chan);chan=null}const h=locatio
  if(h[0]==='auth')return authView();if(h[0]==='auctions')return listView();if(h[0]==='a')return room(h[1]);home()}
 function home(){app.innerHTML=`<h1>Sports Auction Arena</h1>${window.DEMO?'<div class="card mu">Demo mode: data stays in this browser. Use the menu at the top to switch between the admin and team owners.</div>':''}<p class="mu">Run live player auctions with real purses, real-time bids and full squad records.</p>
 <div class="grid"><div class="card"><h2>Cricket</h2><p>Indian Cricket League. 10 franchises, ₹120 crore purse each.</p><a href="#/auctions"><button>Browse cricket auctions</button></a></div>
-<div class="card"><h2>Football</h2><p>World Champions League. 10 clubs, your budget.</p><a href="#/auctions"><button>Browse football auctions</button></a></div></div>`}
+<div class="card"><h2>Football</h2><p>World Champions League. 10 clubs, your budget.</p><a href="#/auctions"><button>Browse football auctions</button></a></div></div><p><a href="#" class="mu" onclick="resetCfg();return false">Change Supabase keys</a></p>`}
 function authView(){app.innerHTML=`<div class="card"><h2>Sign in or create an account</h2><input id="nm" placeholder="Display name (new accounts)"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (6+ characters)">
 <div class="row"><button id="si">Sign in</button><button id="su">Create account</button></div></div>`;
  $('#si').onclick=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?toast(error.message):location.hash='#/auctions'};
