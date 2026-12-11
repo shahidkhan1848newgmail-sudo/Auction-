@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sports Auction Arena</title>
+<style>
+:root{--bd:#d9dce1;--tx:#16181d;--mu:#5d6470;--bg:#f3f4f6}*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:#fff;z-index:5}
+header a{color:var(--tx);text-decoration:none;font-weight:700}main{max-width:900px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px;margin:10px 0}
+button,input,select{font:inherit;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);min-height:44px}
+button{cursor:pointer;font-weight:600}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #16181d}
+input,select{background:#fff;width:100%;margin:4px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px;width:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.mu{color:var(--mu);font-size:14px}
+.big{font-size:2rem;font-weight:800}.tabs{display:flex;gap:6px;overflow-x:auto}.tabs button.on{background:#16181d;color:#fff}
+img.ph{width:96px;height:96px;object-fit:cover;border-radius:10px;background:var(--bg)}.bar{height:6px;background:var(--bg);border-radius:3px}.bar i{display:block;height:6px;background:#16181d;border-radius:3px}
+#toast{position:fixed;bottom:16px;left:16px;right:16px;background:#16181d;color:#fff;padding:12px;border-radius:8px;z-index:9}
+</style></head><body>
+<header><a href="#/">Sports Auction Arena</a><nav id="nav"></nav></header><main id="app"></main><div id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL='YOUR_SUPABASE_URL',SUPABASE_ANON_KEY='YOUR_ANON_KEY'; // anon key only, never service_role
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let user=null,tab='dashboard',chan=null,S={},tm=0;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,3500)};
+const rpc=async(n,a)=>{const{error}=await sb.rpc(n,a);if(error){toast(error.message);return false}return true};
+async function init(){const{data}=await sb.auth.getSession();user=data.session?.user||null;nav();
+ sb.auth.onAuthStateChange((_,s)=>{user=s?.user||null;nav()});window.onhashchange=route;route()}
+function nav(){$('#nav').innerHTML=(window.demoSwitch?demoSwitch():'')+(user?`<a href="#/auctions">Auctions</a> <button onclick="sb.auth.signOut().then(()=>location.hash='#/')">Sign out</button>`:`<a href="#/auth">Sign in</a>`)}
+async function route(){if(chan){sb.removeChannel(chan);chan=null}const h=location.hash.slice(2).split('/');
+ if(h[0]==='auth')return authView();if(h[0]==='auctions')return listView();if(h[0]==='a')return room(h[1]);home()}
+function home(){app.innerHTML=`<h1>Sports Auction Arena</h1>${window.DEMO?'<div class="card mu">Demo mode: data stays in this browser. Use the menu at the top to switch between the admin and team owners.</div>':''}<p class="mu">Run live player auctions with real purses, real-time bids and full squad records.</p>
+<div class="grid"><div class="card"><h2>Cricket</h2><p>Indian Cricket League. 10 franchises, ₹120 crore purse each.</p><a href="#/auctions"><button>Browse cricket auctions</button></a></div>
+<div class="card"><h2>Football</h2><p>World Champions League. 10 clubs, your budget.</p><a href="#/auctions"><button>Browse football auctions</button></a></div></div>`}
+function authView(){app.innerHTML=`<div class="card"><h2>Sign in or create an account</h2><input id="nm" placeholder="Display name (new accounts)"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password (6+ characters)">
+<div class="row"><button id="si">Sign in</button><button id="su">Create account</button></div></div>`;
+ $('#si').onclick=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});error?toast(error.message):location.hash='#/auctions'};
+ $('#su').onclick=async()=>{const{error}=await sb.auth.signUp({email:$('#em').value,password:$('#pw').value,options:{data:{name:$('#nm').value}}});error?toast(error.message):toast('Account created. Now sign in.')}}
+async function listView(){const{data:as}=await sb.from('auctions').select('*').order('created_at',{ascending:false});
+ app.innerHTML=(user?`<div class="card"><h3>Create an auction</h3><input id="n" placeholder="Auction name"><div class="row"><select id="sp"><option value="cricket">Cricket</option><option value="football">Football</option></select><select id="vi"><option value="public">Public</option><option value="private">Private (invite only)</option></select><select id="jm"><option value="direct">Join directly</option><option value="approval">Creator approves</option></select></div>
+<div class="row"><input id="bu" type="number" value="120" placeholder="Budget per team"><input id="inc" type="number" step="0.05" value="0.25" placeholder="Bid increment"></div><button id="cr">Create auction</button></div>`:`<p><a href="#/auth">Sign in</a> to create or join auctions.</p>`)+
+ (as||[]).map(a=>`<div class="card"><b>${esc(a.name)}</b> <span class="mu">${a.sport}, ${a.visibility}, ${a.status}</span><div class="row" style="margin-top:8px"><a href="#/a/${a.id}"><button>Open</button></a>${user?`<button onclick="rpc('join_auction',{a:'${a.id}'}).then(ok=>ok&&toast('Request sent or joined'))">Join</button>`:''}</div></div>`).join('')||'<p class="mu">No auctions yet.</p>';
+ if(user)$('#cr').onclick=async()=>{const{data,error}=await sb.rpc('create_auction',{p_name:$('#n').value,p_sport:$('#sp').value,p_vis:$('#vi').value,p_join:$('#jm').value,p_budget:+$('#bu').value,p_inc:+$('#inc').value});error?toast(error.message):location.hash='#/a/'+data}}
+async function load(id){const[a,t,p,b,m,r]=await Promise.all([sb.from('auctions').select('*').eq('id',id).single(),sb.from('teams').select('*').eq('auction_id',id).order('name'),
+ sb.from('players').select('*').eq('auction_id',id).order('name'),sb.from('bids').select('*').eq('auction_id',id).order('created_at',{ascending:false}).limit(30),
+ sb.from('auction_members').select('*').eq('auction_id',id),sb.from('retention_records').select('*').eq('auction_id',id).order('created_at',{ascending:false})]);
+ S={id,a:a.data,t:t.data||[],p:p.data||[],b:b.data||[],m:m.data||[],r:r.data||[]};S.mgr=!!user&&S.a&&S.a.creator_id===user.id;S.my=S.t.find(x=>user&&x.owner_id===user.id)}
+async function room(id){await load(id);if(!S.a){app.innerHTML='<p>Auction not found, or it is private.</p>';return}draw();let d;
+ chan=sb.channel('r'+id);['auctions','bids','players','teams'].forEach(tb=>chan.on('postgres_changes',{event:'*',schema:'public',table:tb,filter:tb==='auctions'?`id=eq.${id}`:`auction_id=eq.${id}`},()=>{clearTimeout(d);d=setTimeout(async()=>{await load(id);draw()},150)}));chan.subscribe()}
+const tn=id=>S.t.find(x=>x.id===id)?.name||'-',c=()=>S.a.currency;
+function draw(){const a=S.a,cur=S.p.find(x=>x.id===a.current_player_id),min=cur?(a.current_bid==null?+cur.base_price:+a.current_bid+ +a.increment):0,old=$('#amt')?.value;
+ app.innerHTML=`<h2>${esc(a.name)}</h2><p class="mu">${a.sport}, ${a.visibility}, <b>${a.status}</b>${S.my?', you own '+esc(S.my.name):''}</p>
+ <div class="card">${cur?`<div class="row" style="align-items:center"><img class="ph" src="${esc(cur.photo_url||'')}" alt=""><div><b>${esc(cur.name)}</b><div class="mu">${esc(cur.role||'')}, base ${c()}${cur.base_price}</div>
+ <div class="big">${a.current_bid==null?'No bids':c()+a.current_bid}</div><div class="mu">${a.current_team_id?'Leading: '+esc(tn(a.current_team_id)):''}</div></div></div>
+ ${S.my&&a.status==='live'?`<div class="row" style="margin-top:8px"><input id="amt" type="number" step="${a.increment}" value="${old||min}" min="${min}"><button onclick="bid()">Place bid</button></div>`:''}`:'<p class="mu">No player on the block.</p>'}
+ ${S.mgr?`<div class="row" style="margin-top:8px"><button onclick="rpc('set_auction_status',{a:S.id,s:'live'})">${a.status==='paused'?'Resume':'Start'}</button><button onclick="rpc('set_auction_status',{a:S.id,s:'paused'})">Pause</button><button onclick="rpc('set_auction_status',{a:S.id,s:'completed'})">Complete</button></div>
+ <div class="row"><select id="np">${S.p.filter(x=>['available','unsold'].includes(x.status)).map(x=>`<option value="${x.id}">${esc(x.name)} (${x.status})</option>`).join('')}</select><button onclick="rpc('start_player',{a:S.id,p:$('#np').value})">Put on block</button></div>
+ <div class="row"><button onclick="rpc('sell_player',{a:S.id})">Sold</button><button onclick="rpc('unsold_player',{a:S.id})">Unsold</button></div>`:''}</div>
+ <div class="tabs">${['dashboard','teams','players','bids','retention','people'].map(x=>`<button class="${tab===x?'on':''}" onclick="tab='${x}';draw()">${x}</button>`).join('')}</div><div id="tb"></div>`;
+ $('#tb').innerHTML=TAB[tab]()}
+const bid=()=>rpc('place_bid',{p_auction:S.id,p_amount:+$('#amt').value});
+const TAB={
+ teams:()=>`<div class="grid">${S.t.map(x=>{const sq=S.p.filter(p=>p.team_id===x.id);return`<div class="card">${x.logo_url?`<img class="ph" style="width:36px;height:36px" src="${esc(x.logo_url)}" alt=""> `:''}<b>${esc(x.name)}</b><div class="mu">Left ${c()}${(x.budget-x.spent).toFixed(2)} of ${c()}${x.budget}</div><div class="bar"><i style="width:${Math.min(100,x.spent/(x.budget||1)*100)}%"></i></div>
+ <div class="mu" style="margin-top:6px">${sq.length} players, spent ${c()}${x.spent}</div>${sq.map(p=>`<div>${esc(p.name)} <span class="mu">${p.status} ${c()}${p.sold_price}</span></div>`).join('')}</div>`}).join('')}</div>`,
+ players:()=>`${S.mgr?`<div class="card"><h3>Add player</h3><input id="pn" placeholder="Name"><input id="pr" placeholder="Role or position"><input id="pb" type="number" step="0.05" placeholder="Base price"><input id="pf" type="file" accept="image/*"><button onclick="addP()">Add player</button></div>`:''}
+ ${['available','in_auction','sold','unsold','retained'].map(s=>`<h4>${s} (${S.p.filter(p=>p.status===s).length})</h4>${S.p.filter(p=>p.status===s).map(p=>`<div class="card">${esc(p.name)} <span class="mu">${esc(p.role||'')}, base ${c()}${p.base_price}${p.team_id?', '+esc(tn(p.team_id))+' '+c()+p.sold_price:''}</span></div>`).join('')}`).join('')}`,
+ bids:()=>S.b.map(b=>`<div class="card">${c()}${b.amount} by ${esc(tn(b.team_id))} for ${esc(S.p.find(p=>p.id===b.player_id)?.name)} <span class="mu">${new Date(b.created_at).toLocaleTimeString()}</span></div>`).join('')||'<p class="mu">No bids yet.</p>',
+ retention:()=>`${S.mgr?`<div class="card"><h3>Retain a player</h3><select id="rp">${S.p.filter(p=>p.status==='available').map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><select id="rt">${S.t.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><input id="rf" type="number" step="0.05" placeholder="Retention fee"><button onclick="rpc('retain_player',{p:$('#rp').value,t:$('#rt').value,fee:+$('#rf').value})">Retain</button></div>`:''}
+ <h4>Retained</h4>${S.p.filter(p=>p.status==='retained').map(p=>`<div class="card">${esc(p.name)}, ${esc(tn(p.team_id))}, fee ${c()}${p.sold_price}${S.mgr?` <button onclick="rpc('release_player',{p:'${p.id}',refund:${p.sold_price}})">Release with full refund</button>`:''}</div>`).join('')}
+ <h4>History</h4>${S.r.map(r=>`<div class="mu">${r.action} ${esc(S.p.find(p=>p.id===r.player_id)?.name)} / ${esc(tn(r.team_id))} ${c()}${r.amount}, ${new Date(r.created_at).toLocaleString()}</div>`).join('')}`,
+ people:()=>S.mgr?`<div class="card"><input id="ie" type="email" placeholder="Invite by email"><button onclick="rpc('invite_user',{a:S.id,p_email:$('#ie').value}).then(ok=>ok&&toast('Invited'))">Invite</button></div>
+ ${S.m.map(m=>`<div class="card"><span class="mu">${m.user_id.slice(0,8)} ${m.status}</span><div class="row"><select id="s${m.user_id}">${S.t.map(t=>`<option value="${t.id}" ${t.id===m.team_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select><button onclick="rpc('assign_member',{a:S.id,u:'${m.user_id}',t:$('#s${m.user_id}').value})">Approve and assign team</button></div></div>`).join('')}`:'<p class="mu">Only the auction creator sees participants.</p>'};
+async function addP(){const f=$('#pf').files[0];let url=null;
+ if(f){const path=`${user.id}/${Date.now()}-${f.name.replace(/[^\w.]/g,'_')}`;const{error}=await sb.storage.from('player-photos').upload(path,f);if(error)return toast(error.message);url=sb.storage.from('player-photos').getPublicUrl(path).data.publicUrl}
+ const{error}=await sb.from('players').insert({auction_id:S.id,name:$('#pn').value,role:$('#pr').value,base_price:+$('#pb').value,sport:S.a.sport,photo_url:url});error?toast(error.message):toast('Player added')}
+const T0=TAB.teams;TAB.teams=()=>(S.mgr?`<div class="card"><h3>Team management</h3><input id="tn" placeholder="New team name"><input id="tbg" type="number" placeholder="Budget" value="${S.t[0]?.budget||120}"><input id="tlf" type="file" accept="image/*"><button onclick="addT()">Add team</button>
+<hr style="border:0;border-top:1px solid var(--bd)"><select id="bt">${S.t.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><input id="bv" type="number" placeholder="New budget"><div class="row"><button onclick="setBud(false)">Set this team</button><button onclick="setBud(true)">Set all teams</button></div>
+<input id="lt" type="file" accept="image/*"><button onclick="setLogo()">Upload logo for selected team</button></div>`:'')+T0();
+TAB.dashboard=()=>{const n=s=>S.p.filter(p=>p.status===s).length,tot=S.t.reduce((a,t)=>a+ +t.spent,0);
+ return`<div class="grid">${[['Teams',S.t.length],['Players',S.p.length],['Sold',n('sold')],['Unsold',n('unsold')],['Retained',n('retained')],['Total spent',c()+tot.toFixed(2)]].map(([k,v])=>`<div class="card"><div class="mu">${k}</div><div class="big">${v}</div></div>`).join('')}</div>
+ ${S.mgr?`<div class="card"><h3>Auction settings</h3><div class="row"><input id="sc" value="${esc(S.a.currency)}" aria-label="Currency"><input id="si2" type="number" step="0.05" value="${S.a.increment}" aria-label="Bid increment"><input id="sr" type="number" value="${S.a.retention_limit}" aria-label="Retention limit"></div><div class="mu">Currency, bid increment, retention limit per team</div><button onclick="saveSet()">Save settings</button></div>`:''}
+ <h4>Remaining purses</h4>${S.t.map(t=>`<div>${esc(t.name)}: ${c()}${(t.budget-t.spent).toFixed(2)}</div>`).join('')}<h4>Recent bids</h4>${S.b.slice(0,8).map(b=>`<div class="mu">${c()}${b.amount} ${esc(tn(b.team_id))} for ${esc(S.p.find(p=>p.id===b.player_id)?.name)}</div>`).join('')||'<p class="mu">None yet.</p>'}`};
+async function up(bk,f){if(!f)return null;const path=`${user.id}/${Date.now()}-${f.name.replace(/[^\w.]/g,'_')}`;const{error}=await sb.storage.from(bk).upload(path,f);if(error){toast(error.message);return 0}return sb.storage.from(bk).getPublicUrl(path).data.publicUrl}
+async function addT(){const u=await up('team-logos',$('#tlf').files[0]);if(u===0)return;const{error}=await sb.from('teams').insert({auction_id:S.id,sport:S.a.sport,name:$('#tn').value,budget:+$('#tbg').value,logo_url:u});error?toast(error.message):toast('Team added')}
+async function setBud(all){const v=+$('#bv').value;if(!(v>0))return toast('Enter a budget');for(const t of all?S.t:[S.t.find(x=>x.id===$('#bt').value)]){const{error}=await sb.from('teams').update({budget:v}).eq('id',t.id);if(error)return toast(error.message)}toast('Budget updated')}
+async function setLogo(){const u=await up('team-logos',$('#lt').files[0]);if(!u)return toast('Choose a logo first');const{error}=await sb.from('teams').update({logo_url:u}).eq('id',$('#bt').value);error?toast(error.message):toast('Logo saved')}
+async function saveSet(){const{error}=await sb.from('auctions').update({currency:$('#sc').value,increment:+$('#si2').value,retention_limit:+$('#sr').value}).eq('id',S.id);error?toast(error.message):toast('Settings saved')}
+init();
+</script></body></html>
