@@ -17,8 +17,11 @@ img.ph{width:96px;height:96px;object-fit:cover;border-radius:10px;background:var
 <header><a href="#/">Sports Auction Arena</a><nav id="nav"></nav></header><main id="app"></main><div id="toast" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-const SUPABASE_URL='YOUR_SUPABASE_URL',SUPABASE_ANON_KEY='YOUR_ANON_KEY'; // anon key only, never service_role
-const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const SUPABASE_URL=localStorage.getItem('saa_url')||'',SUPABASE_ANON_KEY=localStorage.getItem('saa_key')||''; // anon key only, never service_role
+const CFG=SUPABASE_URL.startsWith('http')&&SUPABASE_ANON_KEY.length>20;
+const sb=CFG?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+function setup(){document.getElementById('app').innerHTML=`<div class="card"><h2>Connect your Supabase</h2><p class="mu">Paste the Project URL and the anon (publishable) key from Supabase, Project Settings, API. Do not paste the service_role key.</p><input id="u" placeholder="Project URL (https://xxxx.supabase.co)"><input id="k" placeholder="Anon / publishable key"><button id="sv">Save and open site</button></div>`;
+ document.getElementById('sv').onclick=()=>{localStorage.setItem('saa_url',document.getElementById('u').value.trim());localStorage.setItem('saa_key',document.getElementById('k').value.trim());location.reload()}}
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let user=null,tab='dashboard',chan=null,S={},tm=0;
@@ -85,5 +88,5 @@ async function addT(){const u=await up('team-logos',$('#tlf').files[0]);if(u===0
 async function setBud(all){const v=+$('#bv').value;if(!(v>0))return toast('Enter a budget');for(const t of all?S.t:[S.t.find(x=>x.id===$('#bt').value)]){const{error}=await sb.from('teams').update({budget:v}).eq('id',t.id);if(error)return toast(error.message)}toast('Budget updated')}
 async function setLogo(){const u=await up('team-logos',$('#lt').files[0]);if(!u)return toast('Choose a logo first');const{error}=await sb.from('teams').update({logo_url:u}).eq('id',$('#bt').value);error?toast(error.message):toast('Logo saved')}
 async function saveSet(){const{error}=await sb.from('auctions').update({currency:$('#sc').value,increment:+$('#si2').value,retention_limit:+$('#sr').value}).eq('id',S.id);error?toast(error.message):toast('Settings saved')}
-init();
+CFG?init():setup();
 </script></body></html>
